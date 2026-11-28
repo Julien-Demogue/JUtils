@@ -80,6 +80,11 @@ public class JDiscordManager : MonoBehaviour
         }
     }
 
+    /// <summary>
+    /// Updates the Discord status with the provided details and state. Optionally resets the start time for the activity.
+    /// </summary>
+    /// <param name="status"></param>
+    /// <param name="resetStartTime"></param>
     public void RefreshStatus(JDiscordStatus status, bool resetStartTime = false)
     {
         currentStatus = status;
@@ -115,6 +120,9 @@ public class JDiscordManager : MonoBehaviour
         });
     }
 
+    /// <summary>
+    /// Clears the current Discord status, effectively removing any activity from the user's profile.
+    /// </summary>
     public void ClearStatus()
     {
         if (discord == null)

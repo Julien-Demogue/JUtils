@@ -4,13 +4,31 @@ using System.Collections.Generic;
 using System.Collections;
 using System;
 using UnityEngine.InputSystem;
+using System.Text.RegularExpressions;
 
 public class JDialogBox : MonoBehaviour
 {
+    public enum SpeakerDisplayMode
+    {
+        NONE,
+        INLINE,
+        SEPARATE
+    }
+
+    private const string DEFAULT_INLINE_SPEAKER_FORMAT = "<b>{0}:</b> {1}";
+
     [SerializeField] private TextMeshProUGUI dialogTextField;
     [SerializeField] private InputActionReference nextDialogInput;
-    public float typingSpeed = 0.03f;
+    [SerializeField] private float typingSpeed = 0.03f;
+
+    [Header("Speaker Settings")]
+    [SerializeField] private string speakerTranslationExtraColumn = "SPEAKER"; // Require to add an extra column in the translation file to specify the speaker for each dialog line
+    [SerializeField] private SpeakerDisplayMode speakerDisplayMode = SpeakerDisplayMode.INLINE;
+    [Tooltip("Optional")][SerializeField] private TextMeshProUGUI speakerTextField;
+    [Tooltip("Optional")][SerializeField] private GameObject speakerTextContainer;
+
     private List<string> dialogTexts = new List<string>();
+    private List<string> dialogSpeakers = new List<string>();
     private int currentDialogIndex = 0;
     private bool isTyping = false;
     private Coroutine typingCoroutine = null;
@@ -70,6 +88,7 @@ public class JDialogBox : MonoBehaviour
     {
         // Get all texts from JTranslations starting with DIALOG_ and ending with _x (x as the order number)
         dialogTexts.Clear();
+        dialogSpeakers.Clear();
 
         int maxIndex = 20;
         int index = 1;
@@ -80,7 +99,12 @@ public class JDialogBox : MonoBehaviour
             if (!JTranslations.DoesKeyExist(key))
                 break;
 
+            string speaker = JTranslations.TryGetColumn(key, speakerTranslationExtraColumn, out string speakerKey)
+                ? JTranslations.Get(speakerKey)
+                : null;
+
             dialogTexts.Add(JTranslations.Get(key));
+            dialogSpeakers.Add(speaker);
             index++;
 
             if (index > maxIndex)
@@ -97,6 +121,29 @@ public class JDialogBox : MonoBehaviour
     /// <param name="dialogText"></param>
     private void StartTyping(string dialogText)
     {
+        int instantCharacters = 0;
+        if (dialogSpeakers[currentDialogIndex] != null)
+        {
+            if (speakerDisplayMode == SpeakerDisplayMode.SEPARATE && speakerTextField != null)
+            {
+                speakerTextContainer?.SetActive(true);
+                speakerTextField.text = dialogSpeakers[currentDialogIndex];
+            }
+            else if (speakerDisplayMode == SpeakerDisplayMode.INLINE)
+            {
+                instantCharacters = dialogSpeakers[currentDialogIndex].Length + Regex.Replace(DEFAULT_INLINE_SPEAKER_FORMAT, "<.*?>", "").Replace("{0}", "").Replace("{1}", "").Length;
+                dialogText = string.Format(DEFAULT_INLINE_SPEAKER_FORMAT, dialogSpeakers[currentDialogIndex], dialogText);
+            }
+            else
+            {
+                speakerTextContainer?.SetActive(false);
+            }
+        }
+        else
+        {
+            speakerTextContainer?.SetActive(false);
+        }
+
         if (typingSpeed <= 0f)
         {
             dialogTextField.text = dialogText;
@@ -109,19 +156,20 @@ public class JDialogBox : MonoBehaviour
             StopCoroutine(typingCoroutine);
         }
 
-        typingCoroutine = StartCoroutine(TypeText(dialogText));
+        typingCoroutine = StartCoroutine(TypeText(dialogText, instantCharacters));
     }
 
     /// <summary>
     /// Types the dialog text character by character in the dialogTextField.
     /// </summary>
     /// <param name="dialogText"></param>
-    private IEnumerator TypeText(string dialogText)
+    /// <param name="instantCharacters"></param>
+    private IEnumerator TypeText(string dialogText, int instantCharacters = 0)
     {
         isTyping = true;
 
         dialogTextField.text = dialogText;
-        dialogTextField.maxVisibleCharacters = 0;
+        dialogTextField.maxVisibleCharacters = instantCharacters;
         dialogTextField.ForceMeshUpdate();
         int total = dialogTextField.textInfo.characterCount;
 
@@ -129,7 +177,7 @@ public class JDialogBox : MonoBehaviour
         while (dialogTextField.maxVisibleCharacters < total)
         {
             elapsed += Time.unscaledDeltaTime;
-            dialogTextField.maxVisibleCharacters = Mathf.Min(total, (int)(elapsed / typingSpeed));
+            dialogTextField.maxVisibleCharacters = Mathf.Min(total, instantCharacters + (int)(elapsed / typingSpeed));
             yield return null;
         }
 

@@ -41,6 +41,7 @@ public class JTranslations
 
     private static Dictionary<string, Dictionary<Language, string>> translations = new();
     private static Dictionary<string, string[]> translationVariables = new();
+    private static Dictionary<string, Dictionary<string, string>> extraColumns = new();
 
     /// <summary>
     /// Gets the translation configuration from the Resources folder.
@@ -113,6 +114,7 @@ public class JTranslations
         }
 
         translations.Clear();
+        extraColumns.Clear();
 
         string filePath = GetTranslationFilePath();
         if (string.IsNullOrEmpty(filePath) || !File.Exists(filePath))
@@ -136,11 +138,45 @@ public class JTranslations
             return;
         }
 
-        // Parse the csv content and populate the translations dictionary  
+        // Identify each column from its header
+        Dictionary<int, Language> languageColumns = new();
+        Dictionary<int, string> extraColumnNames = new();
+        for (int column = 1; column < headers.Length; column++)
+        {
+            string header = headers[column].Trim();
+            if (string.IsNullOrEmpty(header))
+            {
+                continue;
+            }
+
+            if (Enum.TryParse(header, true, out Language language))
+            {
+                languageColumns[column] = language;
+            }
+            else
+            {
+                extraColumnNames[column] = header;
+            }
+        }
+
+        // Backward compatibility: no header matches the enum -> old behavior, languages in enum order after the key
+        if (languageColumns.Count == 0)
+        {
+            Debug.LogWarning("No column header matches the Language enum. Using column order instead (EN, FR...). Rename the headers to match the enum.");
+            Language[] languages = (Language[])Enum.GetValues(typeof(Language));
+            for (int column = 1; column < headers.Length && column - 1 < languages.Length; column++)
+            {
+                languageColumns[column] = languages[column - 1];
+                extraColumnNames.Remove(column);
+            }
+        }
+
+        // Parse the csv content and populate the dictionaries
         for (int i = 1; i < lines.Length; i++)
         {
-            string line = lines[i].Trim();
-            if (string.IsNullOrEmpty(line))
+            // Don't trim the whole line: it would remove the tabs of empty trailing cells
+            string line = lines[i];
+            if (string.IsNullOrWhiteSpace(line))
             {
                 continue;
             }
@@ -148,7 +184,7 @@ public class JTranslations
             string[] values = line.Split(CSV_SEPARATOR);
             string key = values[0].Trim();
 
-            if (key.StartsWith(SECTION_IDENTIFIER))
+            if (string.IsNullOrEmpty(key) || key.StartsWith(SECTION_IDENTIFIER))
             {
                 continue;
             }
@@ -159,12 +195,41 @@ public class JTranslations
                 continue;
             }
 
-            translations[key] = new Dictionary<Language, string>()
+            // An empty cell is a missing translation: Get() returns the key with a warning
+            Dictionary<Language, string> languageValues = new();
+            foreach (KeyValuePair<int, Language> languageColumn in languageColumns)
             {
-                // Should match the order of languages in the header with bounds safety
-                { Language.EN, values.Length > 1 ? values[1].Trim() : string.Empty },
-                { Language.FR, values.Length > 2 ? values[2].Trim() : string.Empty }
-            };
+                string value = values[languageColumn.Key].Trim();
+                if (!string.IsNullOrEmpty(value))
+                {
+                    languageValues[languageColumn.Value] = value;
+                }
+            }
+
+            // A line without any translation is ignored, as before
+            if (languageValues.Count == 0)
+            {
+                continue;
+            }
+
+            translations[key] = languageValues;
+
+            foreach (KeyValuePair<int, string> extraColumn in extraColumnNames)
+            {
+                string value = values[extraColumn.Key].Trim();
+                if (string.IsNullOrEmpty(value))
+                {
+                    continue;
+                }
+
+                if (!extraColumns.TryGetValue(key, out Dictionary<string, string> keyColumns))
+                {
+                    keyColumns = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+                    extraColumns[key] = keyColumns;
+                }
+
+                keyColumns[extraColumn.Value] = value;
+            }
         }
     }
 
@@ -241,6 +306,31 @@ public class JTranslations
             Debug.LogWarning($"Key '{key}' not found in translations.");
             return key;
         }
+    }
+
+    /// <summary>
+    /// Tries to get the value of a specific column for a given key.
+    /// </summary>
+    /// <param name="key"></param>
+    /// <param name="columnName"></param>
+    /// <param name="value"></param>
+    /// <returns></returns>
+    public static bool TryGetColumn(string key, string columnName, out string value)
+    {
+        value = null;
+
+        if (string.IsNullOrEmpty(key) || string.IsNullOrEmpty(columnName))
+        {
+            return false;
+        }
+
+        if (!AreTranslationsLoaded())
+        {
+            PopulateDictionary();
+        }
+
+        return extraColumns.TryGetValue(key, out Dictionary<string, string> keyColumns)
+            && keyColumns.TryGetValue(columnName, out value);
     }
 
     /// <summary>
