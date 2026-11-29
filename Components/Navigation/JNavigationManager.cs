@@ -1,15 +1,16 @@
-#if AI
 using UnityEngine;
 using Unity.AI.Navigation;
 
 /// <summary>
-/// 
+/// A singleton manager for handling navigation-related tasks, such as building and refreshing the NavMesh.
+/// Require the AI Navigation package to be installed in the project.
 /// </summary>
+[RequireComponent(typeof(NavMeshSurface))]
 public class JNavigationManager : MonoBehaviour
 {
     [SerializeField] private NavMeshSurface navMeshSurface;
 
-    public static NavigationManager Instance { get; private set; }
+    public static JNavigationManager Instance { get; private set; }
 
     private void Awake()
     {
@@ -31,4 +32,3 @@ public class JNavigationManager : MonoBehaviour
         navMeshSurface.UpdateNavMesh(navMeshSurface.navMeshData);
     }
 }
-#endif

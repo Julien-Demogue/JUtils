@@ -1,0 +1,25 @@
+{
+    "name": "JUtils.Navigation",
+    "rootNamespace": "",
+    "references": [
+        "JUtils.Runtime",
+        "Unity.AI.Navigation"
+    ],
+    "includePlatforms": [],
+    "excludePlatforms": [],
+    "allowUnsafeCode": false,
+    "overrideReferences": false,
+    "precompiledReferences": [],
+    "autoReferenced": true,
+    "defineConstraints": [
+        "JUTILS_AI_NAVIGATION"
+    ],
+    "versionDefines": [
+        {
+            "name": "com.unity.ai.navigation",
+            "expression": "1.0.0",
+            "define": "JUTILS_AI_NAVIGATION"
+        }
+    ],
+    "noEngineReferences": false
+}
